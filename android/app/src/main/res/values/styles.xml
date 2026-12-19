@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <!-- Show a splash screen on the activity. Automatically removed when
+             the Flutter engine draws its first frame -->
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:windowAnimationStyle">@style/SmartTaskWindowAnimations</item>
+    </style>
+
+    <!-- Smooth zoom + fade animations for Android Activity transitions -->
+    <style name="SmartTaskWindowAnimations" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/smarttask_activity_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/smarttask_activity_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/smarttask_activity_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/smarttask_activity_out</item>
+        <item name="android:windowEnterAnimation">@anim/smarttask_activity_in</item>
+        <item name="android:windowExitAnimation">@anim/smarttask_activity_out</item>
+    </style>
+
+    <!-- Theme applied to the Android Window as soon as the process has started. -->
+    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <item name="android:windowBackground">?android:colorBackground</item>
+        <item name="android:windowAnimationStyle">@style/SmartTaskWindowAnimations</item>
+    </style>
+
+    <style name="SmartNoteConfigTheme" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/widget_bg</item>
+        <item name="android:statusBarColor">@color/widget_bg</item>
+        <item name="android:navigationBarColor">@color/widget_bg</item>
+    </style>
+</resources>

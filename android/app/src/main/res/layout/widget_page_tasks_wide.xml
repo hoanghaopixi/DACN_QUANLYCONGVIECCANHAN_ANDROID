@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:orientation="vertical"
+    android:paddingHorizontal="13dp"
+    android:paddingVertical="11dp">
+
+    <!-- Header Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_widget_calendar_clock" />
+
+        <TextView
+            android:id="@+id/tasks_header_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:letterSpacing="0.04"
+            android:singleLine="true"
+            android:text=""
+            android:textColor="@color/widget_text_primary"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tasks_hero_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/widget_pill_accent"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
+            android:singleLine="true"
+            android:text=""
+            android:textColor="@color/widget_on_accent_container"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <FrameLayout
+            android:id="@+id/btn_quick_add"
+            android:layout_width="25dp"
+            android:layout_height="25dp"
+            android:background="@drawable/widget_pill_accent">
+
+            <ImageView
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_widget_add" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="7dp"
+        android:background="@color/widget_divider" />
+
+    <!-- Top-aligned Tasks List (up to 5 rows dynamically scaled by height) -->
+    <LinearLayout
+        android:id="@+id/tasks_list_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:gravity="top"
+        android:orientation="vertical">
+
+        <LinearLayout android:id="@+id/task_row_1" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2.5dp" android:visibility="gone">
+            <TextView android:id="@+id/task_time_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_time_pill_bg" android:paddingHorizontal="6.5dp" android:paddingVertical="1.5dp" android:singleLine="true" android:text="" android:textColor="#FFFFFFFF" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/task_title_1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="" android:textColor="@color/widget_text_primary" android:textSize="12.5sp" />
+            <ImageView android:id="@+id/task_done_icon_1" android:layout_width="14dp" android:layout_height="14dp" android:layout_marginStart="5dp" android:contentDescription="@null" android:src="@drawable/ic_widget_check_done" android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/task_row_2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2.5dp" android:visibility="gone">
+            <TextView android:id="@+id/task_time_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_time_pill_bg" android:paddingHorizontal="6.5dp" android:paddingVertical="1.5dp" android:singleLine="true" android:text="" android:textColor="#FFFFFFFF" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/task_title_2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="" android:textColor="@color/widget_text_primary" android:textSize="12.5sp" />
+            <ImageView android:id="@+id/task_done_icon_2" android:layout_width="14dp" android:layout_height="14dp" android:layout_marginStart="5dp" android:contentDescription="@null" android:src="@drawable/ic_widget_check_done" android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/task_row_3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2.5dp" android:visibility="gone">
+            <TextView android:id="@+id/task_time_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_time_pill_bg" android:paddingHorizontal="6.5dp" android:paddingVertical="1.5dp" android:singleLine="true" android:text="" android:textColor="#FFFFFFFF" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/task_title_3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="" android:textColor="@color/widget_text_primary" android:textSize="12.5sp" />
+            <ImageView android:id="@+id/task_done_icon_3" android:layout_width="14dp" android:layout_height="14dp" android:layout_marginStart="5dp" android:contentDescription="@null" android:src="@drawable/ic_widget_check_done" android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/task_row_4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2.5dp" android:visibility="gone">
+            <TextView android:id="@+id/task_time_4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_time_pill_bg" android:paddingHorizontal="6.5dp" android:paddingVertical="1.5dp" android:singleLine="true" android:text="" android:textColor="#FFFFFFFF" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/task_title_4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="" android:textColor="@color/widget_text_primary" android:textSize="12.5sp" />
+            <ImageView android:id="@+id/task_done_icon_4" android:layout_width="14dp" android:layout_height="14dp" android:layout_marginStart="5dp" android:contentDescription="@null" android:src="@drawable/ic_widget_check_done" android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/task_row_5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingVertical="2.5dp" android:visibility="gone">
+            <TextView android:id="@+id/task_time_5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_time_pill_bg" android:paddingHorizontal="6.5dp" android:paddingVertical="1.5dp" android:singleLine="true" android:text="" android:textColor="#FFFFFFFF" android:textSize="10sp" android:textStyle="bold" />
+            <TextView android:id="@+id/task_title_5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="" android:textColor="@color/widget_text_primary" android:textSize="12.5sp" />
+            <ImageView android:id="@+id/task_done_icon_5" android:layout_width="14dp" android:layout_height="14dp" android:layout_marginStart="5dp" android:contentDescription="@null" android:src="@drawable/ic_widget_check_done" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Empty State -->
+    <LinearLayout
+        android:id="@+id/tasks_empty_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_widget_check_circle" />
+
+        <TextView
+            android:id="@+id/tasks_empty_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:text=""
+            android:textColor="@color/widget_text_muted"
+            android:textSize="12.5sp"
+            android:textStyle="italic" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tasks_footer_more"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:singleLine="true"
+        android:text=""
+        android:textColor="@color/widget_text_muted"
+        android:textSize="10.5sp"
+        android:visibility="gone" />
+
+</LinearLayout>
