@@ -124,6 +124,17 @@ class _AutoScheduleSheetState extends State<_AutoScheduleSheet> {
       final res = await _aiService.autoSchedule(
         targetDate: DateTimeUtils.formatDateYYYYMMDD(_targetDate),
         workspaceId: tp.selectedWorkspaceId,
+        taskIds: _preview!.proposals.map((p) => p.taskId).toList(),
+        plannedSlots: _preview!.proposals
+            .map(
+              (p) => {
+                'taskId': p.taskId,
+                'startTime': p.startTime,
+                'endTime': p.endTime,
+                'slotRationale': p.slotRationale,
+              },
+            )
+            .toList(),
         applyImmediately: true,
         breakStartTime: _breakStart,
         breakEndTime: _breakEnd,
@@ -218,7 +229,10 @@ class _AutoScheduleSheetState extends State<_AutoScheduleSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      context.tr('Xếp lịch tự động', 'Auto-Schedule'),
+                      context.tr(
+                        'Xếp lịch hoạt động thường ngày',
+                        'Auto-schedule daily routines',
+                      ),
                       style: TextStyle(
                         color: palette.textPrimary,
                         fontSize: 18,
@@ -229,8 +243,8 @@ class _AutoScheduleSheetState extends State<_AutoScheduleSheet> {
                     const SizedBox(height: 2),
                     Text(
                       context.tr(
-                        'Tự sắp xếp việc chưa có giờ vào khung giờ trống phù hợp',
-                        'Automatically place unscheduled tasks into optimal free slots',
+                        'AI phân tích lịch sử 30 ngày gần nhất để xếp hoạt động thường ngày cân bằng tải',
+                        'AI analyzes your past 30 days to schedule balanced daily routines',
                       ),
                       style: TextStyle(
                         color: palette.textSecondary,
@@ -394,8 +408,14 @@ class _AutoScheduleSheetState extends State<_AutoScheduleSheet> {
                   : const Icon(Icons.auto_awesome_rounded),
               label: Text(
                 _loading
-                    ? context.tr('AI đang xếp lịch...', 'AI is scheduling...')
-                    : context.tr('Phân tích & Xếp lịch', 'Analyze & Schedule'),
+                    ? context.tr(
+                        'AI đang phân tích lịch sử 30 ngày...',
+                        'AI is analyzing 30-day history...',
+                      )
+                    : context.tr(
+                        'Phân tích lịch sử 30 ngày & Xếp lịch',
+                        'Analyze 30-day history & Schedule',
+                      ),
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
@@ -433,8 +453,8 @@ class _AutoScheduleSheetState extends State<_AutoScheduleSheet> {
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Text(
                           context.tr(
-                            'Chọn ngày mục tiêu và khoảng nghỉ (nếu có), rồi nhấn "Phân tích & Xếp lịch". AI sẽ ưu tiên sắp xếp các công việc chưa có giờ cố định theo mức độ quan trọng và khung giờ làm việc của bạn.',
-                            'Choose a target date and optional break window, then tap "Analyze & Schedule". AI prioritizes unscheduled tasks based on urgency and your working hours.',
+                            'Chọn ngày mục tiêu và khoảng nghỉ (nếu có), rồi nhấn "Phân tích lịch sử 30 ngày & Xếp lịch". AI sẽ xem lại lịch sử 1 tháng gần nhất để xếp hoạt động thường ngày đúng khung giờ thói quen và giới hạn tải chống đuối việc.',
+                            'Choose a target date and optional break window, then tap "Analyze 30-day history & Schedule". AI reviews your past 30 days to schedule daily routines at your usual hours with anti-burnout workload caps.',
                           ),
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -499,8 +519,8 @@ class _AutoScheduleSheetState extends State<_AutoScheduleSheet> {
                             child: Center(
                               child: Text(
                                 context.tr(
-                                  'Không có công việc chưa xếp lịch nào cho ngày này. Hãy thêm công việc chưa chọn giờ hoặc thử chọn ngày khác.',
-                                  'No unscheduled tasks found for this day. Add an unscheduled task or pick another date.',
+                                  'Chưa có hoạt động thường ngày nào cần xếp thêm cho ngày này (đã có lịch, ngày đã đủ tải hoặc chưa có thói quen lặp lại).',
+                                  'No daily routines to add for this day (already scheduled, daily load is full, or no recurring routines yet).',
                                 ),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(

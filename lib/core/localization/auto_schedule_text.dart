@@ -31,6 +31,42 @@ String localizeAutoScheduleSummary(
   required bool isEnglish,
 }) {
   if (!isEnglish || message.isEmpty) return message;
+  if (RegExp(
+    r'^Ngày \d{2}/\d{2}/\d{4} không nằm trong ngày làm việc đã cài đặt và tùy chọn cuối tuần đang tắt, nên chưa xếp thêm hoạt động thường ngày\.$',
+  ).hasMatch(message)) {
+    return '$englishDate is outside your configured working days and weekend scheduling is turned off, so no daily routines were added.';
+  }
+  if (RegExp(
+    r'^Lịch ngày \d{2}/\d{2}/\d{4} đã đủ tải nên AI không xếp thêm hoạt động thường ngày để tránh quá sức\.$',
+  ).hasMatch(message)) {
+    return 'Your schedule on $englishDate is already full, so AI skipped adding more daily routines to prevent overload.';
+  }
+  if (RegExp(
+    r'^Không còn hoạt động thường ngày nào cần xếp thêm cho ngày \d{2}/\d{2}/\d{4} \(các thói quen đã có lịch hoặc chưa có thói quen lặp lại\)\.$',
+  ).hasMatch(message)) {
+    return 'No daily routines left to schedule for $englishDate (your routines are already on the calendar or none are set up yet).';
+  }
+  final routinePaused = RegExp(
+    r'^Đã xếp (\d+) hoạt động thường ngày \((\d+) phút\) cho ngày \d{2}/\d{2}/\d{4} với khoảng nghỉ tối thiểu (\d+) phút; tạm dừng xếp thêm (\d+) hoạt động để tránh quá sức\.$',
+  ).firstMatch(message);
+  if (routinePaused != null) {
+    final scheduled = routinePaused[1]!;
+    final mins = routinePaused[2]!;
+    final buffer = routinePaused[3]!;
+    final remaining = routinePaused[4]!;
+    final rNoun = scheduled == '1' ? 'routine' : 'routines';
+    return 'Scheduled $scheduled daily $rNoun ($mins min) for $englishDate with at least $buffer min between sessions. Paused $remaining more to prevent overload.';
+  }
+  final routineDone = RegExp(
+    r'^Đã xếp (\d+) hoạt động thường ngày \((\d+) phút\) cho ngày \d{2}/\d{2}/\d{4} với khoảng nghỉ tối thiểu (\d+) phút giữa các phiên để giữ nhịp bền bỉ\.$',
+  ).firstMatch(message);
+  if (routineDone != null) {
+    final scheduled = routineDone[1]!;
+    final mins = routineDone[2]!;
+    final buffer = routineDone[3]!;
+    final rNoun = scheduled == '1' ? 'routine' : 'routines';
+    return 'Scheduled $scheduled daily $rNoun ($mins min) for $englishDate with at least $buffer min between sessions to keep a sustainable pace.';
+  }
   final weekend = RegExp(
     r'^Cuối tuần \(\d{2}/\d{2}/\d{4}\): đã xếp (\d+) hoạt động cá nhân, sức khỏe hoặc giải trí theo khoảng nghỉ (\d+) phút; còn (\d+) việc chưa có khung phù hợp\.$',
   ).firstMatch(message);
@@ -71,6 +107,18 @@ String localizeAutoScheduleRationale(
   final translated = sentences.map((sentence) {
     final fixed = _fixedSentences[sentence];
     if (fixed != null) return fixed;
+    final recurringRoutine = RegExp(
+      r'^Duy trì thói quen định kỳ vào khung (buổi sáng|buổi chiều|buổi tối)\.$',
+    ).firstMatch(sentence);
+    if (recurringRoutine != null) {
+      return 'Maintains your recurring habit in the ${_timeOfDay[recurringRoutine[1]!] ?? recurringRoutine[1]!}.';
+    }
+    final dailyRoutine = RegExp(
+      r'^Xếp hoạt động thường ngày vào khung (buổi sáng|buổi chiều|buổi tối) cân bằng tải\.$',
+    ).firstMatch(sentence);
+    if (dailyRoutine != null) {
+      return 'Placed this daily routine in a balanced ${_timeOfDay[dailyRoutine[1]!] ?? dailyRoutine[1]!} slot.';
+    }
     final priority = RegExp(
       r'^Dành khung (buổi sáng|buổi chiều|buổi tối) cho việc quan trọng cần lên lịch \(Q2\)\.$',
     ).firstMatch(sentence);
