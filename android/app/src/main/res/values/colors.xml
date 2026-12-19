@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SmartTask Light Mode Fallback (Nordic Sage) -->
+    <color name="widget_bg">#F7FAF8</color>
+    <color name="widget_surface_card">#ECF2EE</color>
+    <color name="widget_border">#D7E2DC</color>
+    <color name="widget_divider">#DFE8E3</color>
+    <color name="widget_text_primary">#0F172A</color>
+    <color name="widget_text_secondary">#334155</color>
+    <color name="widget_text_muted">#5B6B7F</color>
+    <color name="widget_accent">#2F5D4A</color>
+    <color name="widget_accent_warm">#D97706</color>
+    <color name="widget_accent_container">#D8E8E0</color>
+    <color name="widget_on_accent_container">#143326</color>
+    <color name="widget_progress_track">#D5E3DC</color>
+    <color name="widget_watermark_base">#2F5D4A</color>
+    <color name="widget_bar_inactive">#DCE6E1</color>
+    <color name="widget_bar_tonal">#7DA393</color>
+    <color name="widget_dot_inactive">#B8C9C1</color>
+    <color name="widget_success">#15803D</color>
+    <color name="widget_danger">#DC2626</color>
+</resources>

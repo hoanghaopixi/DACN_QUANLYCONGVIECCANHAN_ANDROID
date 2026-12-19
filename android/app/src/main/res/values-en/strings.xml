@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label">Today &amp; Productivity</string>
+    <string name="widget_description">Track today’s tasks and swipe through your productivity report.</string>
+    <string name="note_widget_label">Quick Note</string>
+    <string name="note_widget_description">Choose a note to display on your home screen.</string>
+    <string name="note_widget_config_title">Choose a note for the widget</string>
+    <string name="widget_note_config_subtitle">The selected note will appear directly on your home screen.</string>
+    <string name="widget_note_config_search">Search notes by title or content…</string>
+    <string name="widget_note_config_empty">No notes to display</string>
+    <string name="widget_note_config_empty_help">Open SmartTask AI to sync or create a note, then try again.</string>
+    <string name="widget_note_open_app">Open SmartTask AI</string>
+    <string name="widget_note_select">Select note</string>
+    <string name="widget_note_select_help">Tap to choose a note to display</string>
+    <string name="widget_note_sample_title">📌 This week’s plans</string>
+    <string name="widget_note_sample_body">• Finish the project report\n• Prepare presentation slides\n• Test the Android interface</string>
+    <string name="widget_preview_tasks">Tasks &amp; Schedule</string>
+    <string name="widget_preview_productivity">Today’s Productivity &amp; Review</string>
+</resources>

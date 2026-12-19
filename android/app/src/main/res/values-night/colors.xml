@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- SmartTask Dark Mode Fallback (Obsidian Slate & Nordic Sage) -->
+    <color name="widget_bg">#121822</color>
+    <color name="widget_surface_card">#1B2433</color>
+    <color name="widget_border">#283548</color>
+    <color name="widget_divider">#233042</color>
+    <color name="widget_text_primary">#F1F5F9</color>
+    <color name="widget_text_secondary">#CBD5E1</color>
+    <color name="widget_text_muted">#94A3B8</color>
+    <color name="widget_accent">#9AC0B0</color>
+    <color name="widget_accent_warm">#F59E0B</color>
+    <color name="widget_accent_container">#233A32</color>
+    <color name="widget_on_accent_container">#E0F2EA</color>
+    <color name="widget_progress_track">#253244</color>
+    <color name="widget_watermark_base">#9AC0B0</color>
+    <color name="widget_bar_inactive">#243142</color>
+    <color name="widget_bar_tonal">#567C6D</color>
+    <color name="widget_dot_inactive">#3D4E63</color>
+    <color name="widget_success">#4ADE80</color>
+    <color name="widget_danger">#F87171</color>
+</resources>

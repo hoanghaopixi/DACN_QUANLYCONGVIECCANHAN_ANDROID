@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SmartTask AI</string>
+    <string name="widget_label">Hôm nay &amp; Năng suất</string>
+    <string name="widget_description">Theo dõi công việc hôm nay và vuốt xem báo cáo năng suất theo Material You.</string>
+    <string name="note_widget_label">Ghi chú nhanh</string>
+    <string name="note_widget_description">Chọn một ghi chú để hiển thị trực tiếp nội dung ngay trên màn hình chính.</string>
+    <string name="note_widget_config_title">Chọn ghi chú cho Widget</string>
+    <string name="widget_note_config_subtitle">Nội dung của ghi chú đã chọn sẽ hiển thị trực tiếp trên màn hình chính</string>
+    <string name="widget_note_config_search">Tìm ghi chú theo tiêu đề hoặc nội dung...</string>
+    <string name="widget_note_config_empty">Chưa có ghi chú nào để hiển thị</string>
+    <string name="widget_note_config_empty_help">Hãy mở SmartTask AI để đồng bộ hoặc tạo ghi chú mới, sau đó chọn lại.</string>
+    <string name="widget_note_open_app">Mở SmartTask AI</string>
+    <string name="widget_note_select">Chọn ghi chú</string>
+    <string name="widget_note_select_help">Chạm để chọn ghi chú hiển thị</string>
+    <string name="widget_note_sample_title">📌 Kế hoạch tuần này</string>
+    <string name="widget_note_sample_body">• Hoàn thiện báo cáo đồ án\n• Chuẩn bị slide thuyết trình\n• Kiểm thử giao diện Android</string>
+    <string name="widget_preview_tasks">Công việc &amp; Lịch trình</string>
+    <string name="widget_preview_productivity">Năng suất &amp; Đánh giá hôm nay</string>
+</resources>
