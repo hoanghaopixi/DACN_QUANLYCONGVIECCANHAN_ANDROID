@@ -153,8 +153,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
     switch (event.domain) {
       case 'TASKS':
-      case 'CATEGORIES':
+        debounce('tasks', () {
+          context.read<TaskProvider>().refreshTasksOnly();
+        });
+        break;
       case 'HABITS':
+        debounce('tasks', () {
+          context.read<TaskProvider>().refreshTasksOnly(includeHabitLogs: true);
+        });
+        break;
+      case 'CATEGORIES':
       case 'WORKSPACES':
       case 'PREFERENCES':
       case 'TIME_SLOTS':

@@ -139,7 +139,7 @@ class _AutoScheduleSheetState extends State<_AutoScheduleSheet> {
         breakStartTime: _breakStart,
         breakEndTime: _breakEnd,
       );
-      await tp.fetchAllData(silent: true);
+      await tp.refreshTasksOnly();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

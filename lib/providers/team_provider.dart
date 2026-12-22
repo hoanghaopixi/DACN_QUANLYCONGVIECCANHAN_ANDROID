@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'package:flutter/foundation.dart';
 import '../core/utils/api_error_parser.dart';
@@ -183,7 +184,7 @@ class TeamProvider extends ChangeNotifier {
     final created = await _service.createIssue(workspaceId, payload);
     _issues.insert(0, created);
     notifyListeners();
-    await fetchTeamWorkspaces(silent: true);
+    unawaited(fetchTeamWorkspaces(silent: true));
     return created;
   }
 
@@ -195,7 +196,7 @@ class TeamProvider extends ChangeNotifier {
       _issues[idx] = updated;
     }
     notifyListeners();
-    await fetchTeamWorkspaces(silent: true);
+    unawaited(fetchTeamWorkspaces(silent: true));
     return updated;
   }
 
@@ -203,7 +204,7 @@ class TeamProvider extends ChangeNotifier {
     await _service.deleteIssue(workspaceId, issueId);
     _issues.removeWhere((i) => i.id == issueId);
     notifyListeners();
-    await fetchTeamWorkspaces(silent: true);
+    unawaited(fetchTeamWorkspaces(silent: true));
   }
 
   Future<List<TeamCommentItem>> getComments(int workspaceId, int issueId) {

@@ -76,6 +76,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   bool _isListening = false;
   bool _parsing = false;
   bool _importing = false;
+  bool _savingTasks = false;
+  final Set<AiParseTaskResponse> _savingParsedItems = {};
+  final Set<int> _savingActionIndices = {};
   ({String vi, String? en})? _error;
   ({String vi, String? en})? _chatReply;
   List<AiParseTaskResponse> _parsedTasks = [];
@@ -421,11 +424,19 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           String? autoErr;
           for (final item in items) {
             try {
-              await _saveParsedTask(item, silent: true, bypassOffHours: true);
+              await _saveParsedTask(
+                item,
+                silent: true,
+                bypassOffHours: true,
+                refreshAfter: false,
+              );
               autoSaved++;
             } catch (err) {
               autoErr ??= ApiErrorParser.parse(err);
             }
+          }
+          if (autoSaved > 0) {
+            unawaited(tp.refreshTasksOnly());
           }
           if (mounted) {
             if (autoErr != null) {
@@ -499,7 +510,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     bool useAlternative = false,
     bool silent = false,
     bool bypassOffHours = false,
+    bool refreshAfter = true,
   }) async {
+    if (!silent && (_savingTasks || _savingParsedItems.contains(item))) return;
     final tp = context.read<TaskProvider>();
     final start = useAlternative && item.suggestedAlternativeStartTime != null
         ? item.suggestedAlternativeStartTime
@@ -570,37 +583,60 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
     if (!mounted) return;
     final fallbackTitle = context.tr('Công việc mới', 'New task');
-    await tp.createTask(
-      TaskModel(
-        workspaceId: tp.selectedWorkspaceId ?? tp.resolveTargetWorkspaceId(),
-        categoryType: normalizedCategory,
-        title: item.title ?? fallbackTitle,
-        description: item.note ?? item.description,
-        note: item.note ?? item.description,
-        priority: item.priority,
-        eisenhowerQuadrant: resolvedQuadrant,
-        startTime: start,
-        endTime: end,
-        estimatedDurationMinutes: item.estimatedDurationMinutes,
-        isAutoScheduled: true,
-      ),
-    );
-    if (!silent && mounted) {
-      setState(() => _parsedTasks.remove(item));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.tr(
-              'Đã thêm "${item.title}" vào lịch!',
-              'Added "${item.title}" to calendar!',
+    if (!silent) {
+      setState(() {
+        _savingParsedItems.add(item);
+        _error = null;
+      });
+    }
+    try {
+      await tp.createTask(
+        TaskModel(
+          workspaceId: tp.selectedWorkspaceId ?? tp.resolveTargetWorkspaceId(),
+          categoryType: normalizedCategory,
+          title: item.title ?? fallbackTitle,
+          description: item.note ?? item.description,
+          note: item.note ?? item.description,
+          priority: item.priority,
+          eisenhowerQuadrant: resolvedQuadrant,
+          startTime: start,
+          endTime: end,
+          estimatedDurationMinutes: item.estimatedDurationMinutes,
+          isAutoScheduled: true,
+        ),
+        refreshAfter: refreshAfter,
+      );
+      if (!silent && mounted) {
+        setState(() => _parsedTasks.remove(item));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr(
+                'Đã thêm "${item.title}" vào lịch!',
+                'Added "${item.title}" to calendar!',
+              ),
             ),
           ),
-        ),
-      );
+        );
+      }
+    } catch (e) {
+      if (!silent && mounted) {
+        showValidationSnackBar(
+          context,
+          context.errorText(ApiErrorParser.parse(e)),
+        );
+      } else {
+        rethrow;
+      }
+    } finally {
+      if (!silent && mounted) {
+        setState(() => _savingParsedItems.remove(item));
+      }
     }
   }
 
   Future<void> _saveAllParsedTasks() async {
+    if (_savingTasks) return;
     if (_parsedTasks.isEmpty) {
       showValidationSnackBar(
         context,
@@ -611,24 +647,43 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       );
       return;
     }
+    setState(() {
+      _savingTasks = true;
+      _error = null;
+    });
+    final tp = context.read<TaskProvider>();
     final items = List<AiParseTaskResponse>.from(_parsedTasks);
     var savedCount = 0;
     final failedItems = <AiParseTaskResponse>[];
     String? firstError;
-    for (final item in items) {
-      try {
-        await _saveParsedTask(item, silent: true, bypassOffHours: true);
-        savedCount++;
-      } catch (e) {
-        failedItems.add(item);
-        firstError ??= ApiErrorParser.parse(e);
+    try {
+      for (final item in items) {
+        try {
+          await _saveParsedTask(
+            item,
+            silent: true,
+            bypassOffHours: true,
+            refreshAfter: false,
+          );
+          savedCount++;
+        } catch (e) {
+          failedItems.add(item);
+          firstError ??= ApiErrorParser.parse(e);
+        }
+      }
+      if (savedCount > 0) {
+        unawaited(tp.refreshTasksOnly());
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _savingTasks = false;
+          _parsedTasks = failedItems;
+          if (firstError != null) _error = (vi: firstError, en: null);
+        });
       }
     }
     if (mounted) {
-      setState(() {
-        _parsedTasks = failedItems;
-        if (firstError != null) _error = (vi: firstError, en: null);
-      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -764,7 +819,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           workspaceId: targetWsId,
           decisions: payload,
         );
-        await tp.fetchAllData(silent: true);
+        unawaited(tp.refreshTasksOnly());
         if (mounted) {
           setState(() {
             _importPreview = null;
@@ -1098,7 +1153,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         workspaceId: targetWsId,
         decisions: decisions,
       );
-      await tp.fetchAllData(silent: true);
+      unawaited(tp.refreshTasksOnly());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1765,97 +1820,135 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                               ],
                               if (_noteSummary!.actionItems.isNotEmpty) ...[
                                 const Divider(height: 18),
-                                ..._noteSummary!.actionItems.map(
-                                  (act) => Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          act.title,
-                                          style: TextStyle(
-                                            color: palette.textPrimary,
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
+                                ..._noteSummary!.actionItems.asMap().entries.map(
+                                  (entry) {
+                                    final actIdx = entry.key;
+                                    final act = entry.value;
+                                    final isAdding = _savingActionIndices
+                                        .contains(actIdx);
+                                    return Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            act.title,
+                                            style: TextStyle(
+                                              color: palette.textPrimary,
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      TextButton.icon(
-                                        onPressed: () async {
-                                          final now = DateTime.now().add(
-                                            const Duration(hours: 1),
-                                          );
-                                          final start = DateTime(
-                                            now.year,
-                                            now.month,
-                                            now.day,
-                                            now.hour,
-                                            0,
-                                          );
-                                          final end = start.add(
-                                            Duration(
-                                              minutes:
-                                                  act.estimatedDurationMinutes,
-                                            ),
-                                          );
-                                          try {
-                                            await tp.createTask(
-                                              TaskModel(
-                                                workspaceId:
-                                                    tp.selectedWorkspaceId ??
-                                                    tp.resolveTargetWorkspaceId(),
-                                                title: act.title,
-                                                priority: act.priority,
-                                                categoryType: act.categoryType,
-                                                startTime: DateTimeUtils.normalizeToIsoDateTime(
-                                                  DateTimeUtils.formatDateDDMMYYYY(
-                                                    start,
-                                                  ),
-                                                  '${start.hour.toString().padLeft(2, '0')}:00',
-                                                ),
-                                                endTime: DateTimeUtils.normalizeToIsoDateTime(
-                                                  DateTimeUtils.formatDateDDMMYYYY(
-                                                    end,
-                                                  ),
-                                                  '${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}',
-                                                ),
-                                                isAutoScheduled: true,
-                                              ),
-                                            );
-                                            if (context.mounted) {
-                                              ScaffoldMessenger.of(
-                                                context,
-                                              ).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    context.tr(
-                                                      'Đã thêm "${act.title}" vào lịch!',
-                                                      'Added "${act.title}" to calendar!',
+                                        TextButton.icon(
+                                          onPressed: isAdding
+                                              ? null
+                                              : () async {
+                                                  setState(
+                                                    () => _savingActionIndices
+                                                        .add(actIdx),
+                                                  );
+                                                  final now = DateTime.now()
+                                                      .add(
+                                                        const Duration(
+                                                          hours: 1,
+                                                        ),
+                                                      );
+                                                  final start = DateTime(
+                                                    now.year,
+                                                    now.month,
+                                                    now.day,
+                                                    now.hour,
+                                                    0,
+                                                  );
+                                                  final end = start.add(
+                                                    Duration(
+                                                      minutes: act
+                                                          .estimatedDurationMinutes,
                                                     ),
-                                                  ),
+                                                  );
+                                                  try {
+                                                    await tp.createTask(
+                                                      TaskModel(
+                                                        workspaceId:
+                                                            tp.selectedWorkspaceId ??
+                                                            tp.resolveTargetWorkspaceId(),
+                                                        title: act.title,
+                                                        priority: act.priority,
+                                                        categoryType:
+                                                            act.categoryType,
+                                                        startTime: DateTimeUtils.normalizeToIsoDateTime(
+                                                          DateTimeUtils.formatDateDDMMYYYY(
+                                                            start,
+                                                          ),
+                                                          '${start.hour.toString().padLeft(2, '0')}:00',
+                                                        ),
+                                                        endTime: DateTimeUtils.normalizeToIsoDateTime(
+                                                          DateTimeUtils.formatDateDDMMYYYY(
+                                                            end,
+                                                          ),
+                                                          '${end.hour.toString().padLeft(2, '0')}:${end.minute.toString().padLeft(2, '0')}',
+                                                        ),
+                                                        isAutoScheduled: true,
+                                                      ),
+                                                    );
+                                                    if (context.mounted) {
+                                                      ScaffoldMessenger.of(
+                                                        context,
+                                                      ).showSnackBar(
+                                                        SnackBar(
+                                                          content: Text(
+                                                            context.tr(
+                                                              'Đã thêm "${act.title}" vào lịch!',
+                                                              'Added "${act.title}" to calendar!',
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      );
+                                                    }
+                                                  } catch (err) {
+                                                    if (context.mounted) {
+                                                      showValidationSnackBar(
+                                                        context,
+                                                        context.errorText(
+                                                          ApiErrorParser.parse(
+                                                            err,
+                                                          ),
+                                                        ),
+                                                      );
+                                                    }
+                                                  } finally {
+                                                    if (mounted) {
+                                                      setState(
+                                                        () =>
+                                                            _savingActionIndices
+                                                                .remove(actIdx),
+                                                      );
+                                                    }
+                                                  }
+                                                },
+                                          icon: isAdding
+                                              ? const SizedBox(
+                                                  width: 14,
+                                                  height: 14,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                )
+                                              : const Icon(
+                                                  Icons
+                                                      .add_circle_outline_rounded,
+                                                  size: 16,
                                                 ),
-                                              );
-                                            }
-                                          } catch (err) {
-                                            if (context.mounted) {
-                                              showValidationSnackBar(
-                                                context,
-                                                context.errorText(
-                                                  ApiErrorParser.parse(err),
-                                                ),
-                                              );
-                                            }
-                                          }
-                                        },
-                                        icon: const Icon(
-                                          Icons.add_circle_outline_rounded,
-                                          size: 16,
+                                          label: Text(
+                                            context.tr('Thêm', 'Add'),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          ),
                                         ),
-                                        label: Text(
-                                          context.tr('Thêm', 'Add'),
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ],
                             ],
@@ -1982,8 +2075,16 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     ),
                     if (_parsedTasks.length > 1)
                       FilledButton.tonalIcon(
-                        onPressed: _saveAllParsedTasks,
-                        icon: const Icon(Icons.done_all_rounded, size: 16),
+                        onPressed: _savingTasks ? null : _saveAllParsedTasks,
+                        icon: _savingTasks
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.done_all_rounded, size: 16),
                         label: Text(
                           context.tr('Lưu tất cả', 'Save all'),
                           style: const TextStyle(fontSize: 12),
@@ -1992,8 +2093,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                ..._parsedTasks.map(
-                  (item) => Container(
+                ..._parsedTasks.map((item) {
+                  final isItemSaving =
+                      _savingTasks || _savingParsedItems.contains(item);
+                  return Container(
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -2077,7 +2180,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         Row(
                           children: [
                             OutlinedButton.icon(
-                              onPressed: () => _openTaskEditorForParsed(item),
+                              onPressed: isItemSaving
+                                  ? null
+                                  : () => _openTaskEditorForParsed(item),
                               icon: const Icon(Icons.edit_outlined, size: 15),
                               label: Text(
                                 context.tr('Sửa chi tiết', 'Edit details'),
@@ -2089,10 +2194,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                 item.suggestedAlternativeStartTime != null) ...[
                               Expanded(
                                 child: OutlinedButton(
-                                  onPressed: () => _saveParsedTask(
-                                    item,
-                                    useAlternative: true,
-                                  ),
+                                  onPressed: isItemSaving
+                                      ? null
+                                      : () => _saveParsedTask(
+                                            item,
+                                            useAlternative: true,
+                                          ),
                                   child: Text(
                                     context.tr(
                                       'Dùng ${DateTimeUtils.extractHHmm(item.suggestedAlternativeStartTime)}',
@@ -2106,18 +2213,32 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             ],
                             Expanded(
                               child: FilledButton(
-                                onPressed: () => _saveParsedTask(item),
-                                child: Text(
-                                  context.tr('Lưu vào lịch', 'Add to calendar'),
-                                ),
+                                onPressed: isItemSaving
+                                    ? null
+                                    : () => _saveParsedTask(item),
+                                child: isItemSaving
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(
+                                        context.tr(
+                                          'Lưu vào lịch',
+                                          'Add to calendar',
+                                        ),
+                                      ),
                               ),
                             ),
                           ],
                         ),
                       ],
                     ),
-                  ),
-                ),
+                  );
+                }),
               ],
 
               // Schedule Import Preview
