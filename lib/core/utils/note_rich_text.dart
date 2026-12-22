@@ -87,10 +87,13 @@ class NoteSpanStyle {
 
   static String? _mapCssFontToFlutter(String cssFont) {
     final lower = cssFont.toLowerCase();
-    if (lower.contains('mono') || lower.contains('courier')) return 'monospace';
+    if (lower.contains('mono') || lower.contains('courier') || lower.contains('consolas')) {
+      return 'monospace';
+    }
     if (lower.contains('merriweather') ||
         lower.contains('lora') ||
         lower.contains('georgia') ||
+        lower.contains('times') ||
         lower.contains('serif')) {
       return 'serif';
     }
