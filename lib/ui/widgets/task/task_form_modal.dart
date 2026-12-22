@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -744,7 +746,11 @@ class _TaskFormSheetState extends State<_TaskFormSheet> {
     try {
       TaskModel? savedResult;
       if (_isEditing) {
-        savedResult = await tp.updateTask(widget.task!.id!, payload);
+        savedResult = await tp.updateTask(
+          widget.task!.id!,
+          payload,
+          refreshAfter: pendingSubtaskTitle.isEmpty,
+        );
         if (pendingSubtaskTitle.isNotEmpty) {
           await _taskService.createSubtask(
             widget.task!.id!,
@@ -754,11 +760,9 @@ class _TaskFormSheetState extends State<_TaskFormSheet> {
               durationMinutes: 15,
             ),
           );
-          await tp.fetchAllData(silent: true);
+          unawaited(tp.refreshTasksOnly());
         }
       } else {
-        final created = await tp.createTask(payload);
-        savedResult = created;
         final draftSubtasks = <SubtaskModel>[
           ..._subtasks,
           if (pendingSubtaskTitle.isNotEmpty)
@@ -768,18 +772,24 @@ class _TaskFormSheetState extends State<_TaskFormSheet> {
               durationMinutes: 15,
             ),
         ];
+        final created = await tp.createTask(
+          payload,
+          refreshAfter: draftSubtasks.isEmpty,
+        );
+        savedResult = created;
         if (created?.id != null && draftSubtasks.isNotEmpty) {
-          for (var i = 0; i < draftSubtasks.length; i++) {
-            await _taskService.createSubtask(
-              created!.id!,
-              draftSubtasks[i].copyWith(
-                clearId: true,
-                clearTaskId: true,
-                orderIndex: i,
+          await Future.wait([
+            for (var i = 0; i < draftSubtasks.length; i++)
+              _taskService.createSubtask(
+                created!.id!,
+                draftSubtasks[i].copyWith(
+                  clearId: true,
+                  clearTaskId: true,
+                  orderIndex: i,
+                ),
               ),
-            );
-          }
-          await tp.fetchAllData(silent: true);
+          ]);
+          unawaited(tp.refreshTasksOnly());
         }
       }
       if (mounted) {

@@ -106,6 +106,8 @@ class TaskProvider extends ChangeNotifier {
   int _prefMutationSeq = 0;
   int _aiPermMutationSeq = 0;
   Future<void>? _inFlightFetchAll;
+  Future<void>? _inFlightTaskSync;
+  Future<void>? _inFlightTodayProductivity;
 
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
@@ -356,6 +358,107 @@ class TaskProvider extends ChangeNotifier {
     }
   }
 
+  void _reconcileIncomingTasks(List<TaskModel> incoming) {
+    if (_toggleStates.isEmpty) {
+      _tasks = incoming;
+    } else {
+      final incomingIds = <int>{};
+      _tasks = incoming.map((t) {
+        final id = t.id;
+        if (id == null) return t;
+        incomingIds.add(id);
+        final state = _toggleStates[id];
+        if (state == null || state.pending.isEmpty) return t;
+        if (!_isOwnedToggleRow(id, state)) {
+          _toggleStates.remove(id);
+          return t;
+        }
+        state.confirmed = t;
+        state.visible = t.copyWith(status: state.pending.last.status);
+        return state.visible;
+      }).toList();
+      _toggleStates.removeWhere((id, _) => !incomingIds.contains(id));
+    }
+    _rebuildTaskIndexes();
+  }
+
+  void _syncEisenhowerMatrixLocally() {
+    final next = <String, List<TaskModel>>{
+      'DO_FIRST': [],
+      'SCHEDULE': [],
+      'DELEGATE': [],
+      'DONT_DO': [],
+    };
+    for (final task in _tasks) {
+      if (task.status == 'COMPLETED' || task.status == 'CANCELLED') continue;
+      final q = task.eisenhowerQuadrant.toUpperCase();
+      if (next.containsKey(q)) {
+        next[q]!.add(task);
+      } else {
+        next['SCHEDULE']!.add(task);
+      }
+    }
+    _eisenhowerMatrix = next;
+  }
+
+  TaskModel _mergeServerTaskWithFallback(
+    TaskModel serverTask,
+    TaskModel fallback,
+  ) {
+    return serverTask.copyWith(
+      workspaceId: serverTask.workspaceId ?? fallback.workspaceId,
+      categoryId: serverTask.categoryId ?? fallback.categoryId,
+      categoryType: (serverTask.categoryType?.trim().isNotEmpty ?? false)
+          ? serverTask.categoryType
+          : fallback.categoryType,
+      startTime: serverTask.startTime ?? fallback.startTime,
+      endTime: serverTask.endTime ?? fallback.endTime,
+      colorCode: (serverTask.colorCode?.trim().isNotEmpty ?? false)
+          ? serverTask.colorCode
+          : fallback.colorCode,
+      streakCount: serverTask.streakCount > 0
+          ? serverTask.streakCount
+          : fallback.streakCount,
+      subtasksCount: serverTask.subtasksCount > 0
+          ? serverTask.subtasksCount
+          : fallback.subtasksCount,
+      completedSubtasksCount: serverTask.completedSubtasksCount > 0
+          ? serverTask.completedSubtasksCount
+          : fallback.completedSubtasksCount,
+      isShared: serverTask.isShared || fallback.isShared,
+      sharePermission: serverTask.sharePermission ?? fallback.sharePermission,
+      sharedByName: serverTask.sharedByName ?? fallback.sharedByName,
+      sharedByEmail: serverTask.sharedByEmail ?? fallback.sharedByEmail,
+      shareCode: serverTask.shareCode ?? fallback.shareCode,
+      participantCount: serverTask.participantCount > 0
+          ? serverTask.participantCount
+          : fallback.participantCount,
+    );
+  }
+
+  Future<void> _refreshTodayProductivityInBackground(int epoch) async {
+    if (epoch != _sessionEpoch) return;
+    if (_inFlightTodayProductivity != null) return;
+    final future = () async {
+      try {
+        final todayReport = await _productivityService.getDailyReport();
+        if (epoch != _sessionEpoch) return;
+        _todayProductivityReport = todayReport;
+        _productivityReport ??= todayReport;
+        unawaited(syncHomeWidgetNow());
+        notifyListeners();
+      } catch (_) {}
+    }();
+    _inFlightTodayProductivity = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightTodayProductivity, future)) {
+        _inFlightTodayProductivity = null;
+      }
+    }
+  }
+
   Future<void> _runFetchAllData({
     required int epoch,
     required bool silent,
@@ -364,55 +467,14 @@ class TaskProvider extends ChangeNotifier {
     final prefSeqAtStart = _prefMutationSeq;
     final aiPermSeqAtStart = _aiPermMutationSeq;
     try {
-      final coreResults = await Future.wait([
+      // Run all fast DB endpoints in a single parallel round-trip.
+      // Never await /productivity/daily here because backend invokes Gemini AI on
+      // cache misses (which happen after every task create/edit/delete).
+      final results = await Future.wait([
         _wsService.getWorkspaces(),
         _wsService.getCategories(),
         _taskService.getTasks(),
         _prefService.getPreferences(),
-      ]);
-      if (epoch != _sessionEpoch) return;
-
-      if (_aiPermMutationSeq == aiPermSeqAtStart) {
-        _workspaces = coreResults[0] as List<WorkspaceModel>;
-        _rebuildWorkspaceIndex();
-      }
-      _categories = coreResults[1] as List<CategoryModel>;
-      _rebuildCategoryIndex();
-      if (taskRevision == _taskRevision) {
-        final incoming = coreResults[2] as List<TaskModel>;
-        if (_toggleStates.isEmpty) {
-          _tasks = incoming;
-        } else {
-          final incomingIds = <int>{};
-          _tasks = incoming.map((t) {
-            final id = t.id;
-            if (id == null) return t;
-            incomingIds.add(id);
-            final state = _toggleStates[id];
-            if (state == null || state.pending.isEmpty) return t;
-            if (!_isOwnedToggleRow(id, state)) {
-              _toggleStates.remove(id);
-              return t;
-            }
-            state.confirmed = t;
-            state.visible = t.copyWith(status: state.pending.last.status);
-            return state.visible;
-          }).toList();
-          _toggleStates.removeWhere((id, _) => !incomingIds.contains(id));
-        }
-        _rebuildTaskIndexes();
-      }
-      if (_prefMutationSeq == prefSeqAtStart) {
-        _preferences = coreResults[3] as UserPreferenceModel;
-        _autoAddAi = !_preferences.aiAlwaysAskBeforeChange;
-        final localPrefs = await SharedPreferences.getInstance();
-        if (epoch != _sessionEpoch) return;
-        await localPrefs.setBool(ApiConstants.keyAutoAddAi, _autoAddAi);
-        if (epoch != _sessionEpoch) return;
-      }
-
-      // Secondary endpoints shouldn't block core schedule/workspace state if temporarily unavailable
-      final secondaryResults = await Future.wait([
         _taskService
             .getEisenhowerMatrix()
             .then<Map<String, List<TaskModel>>?>((v) => v)
@@ -421,24 +483,33 @@ class TaskProvider extends ChangeNotifier {
             .getHabitLogs()
             .then<List<HabitLogModel>?>((v) => v)
             .catchError((_) => null),
-        _productivityService
-            .getDailyReport()
-            .then<ProductivityReport?>((v) => v)
-            .catchError((_) => null),
       ]);
       if (epoch != _sessionEpoch) return;
 
-      if (taskRevision == _taskRevision && secondaryResults[0] != null) {
-        _eisenhowerMatrix = secondaryResults[0] as Map<String, List<TaskModel>>;
+      if (_aiPermMutationSeq == aiPermSeqAtStart) {
+        _workspaces = results[0] as List<WorkspaceModel>;
+        _rebuildWorkspaceIndex();
       }
-      if (secondaryResults[1] != null) {
-        _habitLogs = secondaryResults[1] as List<HabitLogModel>;
+      _categories = results[1] as List<CategoryModel>;
+      _rebuildCategoryIndex();
+      if (taskRevision == _taskRevision) {
+        _reconcileIncomingTasks(results[2] as List<TaskModel>);
+      }
+      if (_prefMutationSeq == prefSeqAtStart) {
+        _preferences = results[3] as UserPreferenceModel;
+        _autoAddAi = !_preferences.aiAlwaysAskBeforeChange;
+        final localPrefs = await SharedPreferences.getInstance();
+        if (epoch != _sessionEpoch) return;
+        await localPrefs.setBool(ApiConstants.keyAutoAddAi, _autoAddAi);
+        if (epoch != _sessionEpoch) return;
+      }
+
+      if (taskRevision == _taskRevision && results[4] != null) {
+        _eisenhowerMatrix = results[4] as Map<String, List<TaskModel>>;
+      }
+      if (results[5] != null) {
+        _habitLogs = results[5] as List<HabitLogModel>;
         _rebuildHabitLogIndex();
-      }
-      if (secondaryResults[2] != null) {
-        final todayReport = secondaryResults[2] as ProductivityReport;
-        _todayProductivityReport = todayReport;
-        _productivityReport = todayReport;
       }
 
       if (_aiPermMutationSeq == aiPermSeqAtStart) {
@@ -460,6 +531,9 @@ class TaskProvider extends ChangeNotifier {
       _cachedFilteredTasks = null;
       _cachedFilteredCategories = null;
       unawaited(syncHomeWidgetNow());
+      if (!silent && _todayProductivityReport == null) {
+        unawaited(_refreshTodayProductivityInBackground(epoch));
+      }
     } catch (e) {
       if (epoch == _sessionEpoch && !silent) {
         _errorMessage = ApiErrorParser.parse(e);
@@ -521,26 +595,126 @@ class TaskProvider extends ChangeNotifier {
   }
 
   // Task CRUD
-  // A read started before this write cannot confirm it. Invalidate that
-  // snapshot and coalesce overlapping writes into a fresh read afterwards.
-  Future<void> _refreshAfterTaskWrite(int epoch) async {
-    if (epoch != _sessionEpoch) return;
-    final revision = ++_taskRevision;
-    if (_inFlightFetchAll != null) await _inFlightFetchAll;
-    if (epoch == _sessionEpoch && revision == _taskRevision) {
-      await fetchAllData(silent: true);
+  // Lightweight task-only reconciliation (fast DB queries only — never blocks
+  // on workspaces, preferences, or Gemini /productivity/daily).
+  Future<void> refreshTasksOnly({bool includeHabitLogs = false}) async {
+    final epoch = _sessionEpoch;
+    if (_inFlightFetchAll != null) {
+      await _inFlightFetchAll;
+      if (epoch != _sessionEpoch) return;
+    }
+    if (_inFlightTaskSync != null) {
+      await _inFlightTaskSync;
+      if (epoch != _sessionEpoch) return;
+    }
+    final expectedRevision = _taskRevision;
+    final future = _runTaskOnlySync(
+      epoch: epoch,
+      expectedRevision: expectedRevision,
+      includeHabitLogs: includeHabitLogs,
+    );
+    _inFlightTaskSync = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightTaskSync, future)) {
+        _inFlightTaskSync = null;
+      }
     }
   }
 
-  Future<TaskModel?> createTask(TaskModel task) async {
+  Future<void> _runTaskOnlySync({
+    required int epoch,
+    required int expectedRevision,
+    required bool includeHabitLogs,
+  }) async {
+    try {
+      final results = await Future.wait([
+        _taskService.getTasks(),
+        _taskService
+            .getEisenhowerMatrix()
+            .then<Map<String, List<TaskModel>>?>((v) => v)
+            .catchError((_) => null),
+        if (includeHabitLogs)
+          _habitService
+              .getHabitLogs()
+              .then<List<HabitLogModel>?>((v) => v)
+              .catchError((_) => null),
+      ]);
+      if (epoch != _sessionEpoch) return;
+      if (expectedRevision == _taskRevision) {
+        _reconcileIncomingTasks(results[0] as List<TaskModel>);
+        if (results[1] != null) {
+          _eisenhowerMatrix = results[1] as Map<String, List<TaskModel>>;
+        }
+      }
+      if (includeHabitLogs && results.length > 2 && results[2] != null) {
+        _habitLogs = results[2] as List<HabitLogModel>;
+        _rebuildHabitLogIndex();
+      }
+      unawaited(syncHomeWidgetNow());
+      notifyListeners();
+    } catch (_) {
+      // Background reconciliation errors should not disrupt completed writes.
+    }
+  }
+
+  // A read started before this write cannot confirm it. Invalidate that
+  // snapshot and coalesce overlapping writes into a single lightweight sync.
+  Future<void> _refreshAfterTaskWrite(
+    int epoch, {
+    required int revision,
+    bool includeHabitLogs = false,
+  }) async {
+    if (epoch != _sessionEpoch) return;
+    if (_inFlightFetchAll != null) await _inFlightFetchAll;
+    if (_inFlightTaskSync != null) await _inFlightTaskSync;
+    if (epoch == _sessionEpoch && revision == _taskRevision) {
+      final future = _runTaskOnlySync(
+        epoch: epoch,
+        expectedRevision: revision,
+        includeHabitLogs: includeHabitLogs,
+      );
+      _inFlightTaskSync = future;
+      try {
+        await future;
+      } finally {
+        if (identical(_inFlightTaskSync, future)) {
+          _inFlightTaskSync = null;
+        }
+      }
+    }
+  }
+
+  Future<TaskModel?> createTask(
+    TaskModel task, {
+    bool refreshAfter = true,
+  }) async {
     final epoch = _sessionEpoch;
     try {
       final payload = task.workspaceId == null && _selectedWorkspaceId != null
           ? task.copyWith(workspaceId: _selectedWorkspaceId)
           : task;
       final created = await _taskService.createTask(payload);
-      await _refreshAfterTaskWrite(epoch);
-      return epoch == _sessionEpoch ? created : null;
+      if (epoch != _sessionEpoch) return null;
+      final revision = ++_taskRevision;
+      final merged = _mergeServerTaskWithFallback(created, payload);
+      final existingIdx = merged.id == null
+          ? -1
+          : _tasks.indexWhere((t) => t.id == merged.id);
+      if (existingIdx != -1) {
+        _tasks[existingIdx] = merged;
+      } else {
+        _tasks = [..._tasks, merged];
+      }
+      _rebuildTaskIndexes();
+      _syncEisenhowerMatrixLocally();
+      notifyListeners();
+      unawaited(syncHomeWidgetNow());
+      if (refreshAfter) {
+        unawaited(_refreshAfterTaskWrite(epoch, revision: revision));
+      }
+      return merged;
     } catch (e) {
       if (epoch != _sessionEpoch) return null;
       _errorMessage = ApiErrorParser.parse(e);
@@ -549,12 +723,39 @@ class TaskProvider extends ChangeNotifier {
     }
   }
 
-  Future<TaskModel?> updateTask(int id, TaskModel task) async {
+  Future<TaskModel?> updateTask(
+    int id,
+    TaskModel task, {
+    bool refreshAfter = true,
+  }) async {
     final epoch = _sessionEpoch;
     try {
       final updated = await _taskService.updateTask(id, task);
-      await _refreshAfterTaskWrite(epoch);
-      return epoch == _sessionEpoch ? updated : null;
+      if (epoch != _sessionEpoch) return null;
+      final revision = ++_taskRevision;
+      _toggleStates.remove(id)?.pending.clear();
+      final idx = _tasks.indexWhere((t) => t.id == id);
+      final fallback = idx != -1 ? _tasks[idx] : task;
+      final merged = _mergeServerTaskWithFallback(updated, fallback);
+      if (idx != -1) {
+        _tasks[idx] = merged;
+      } else {
+        _tasks = [..._tasks, merged];
+      }
+      _rebuildTaskIndexes();
+      _syncEisenhowerMatrixLocally();
+      notifyListeners();
+      unawaited(syncHomeWidgetNow());
+      if (refreshAfter) {
+        unawaited(
+          _refreshAfterTaskWrite(
+            epoch,
+            revision: revision,
+            includeHabitLogs: true,
+          ),
+        );
+      }
+      return merged;
     } catch (e) {
       if (epoch != _sessionEpoch) return null;
       _errorMessage = ApiErrorParser.parse(e);
@@ -670,27 +871,47 @@ class TaskProvider extends ChangeNotifier {
             !identical(_tasks[currentIdx], activeState.visible))) {
       return true;
     }
-    await _refreshAfterTaskWrite(epoch);
+    final revision = ++_taskRevision;
+    unawaited(
+      _refreshAfterTaskWrite(
+        epoch,
+        revision: revision,
+        includeHabitLogs: true,
+      ),
+    );
     return epoch == _sessionEpoch;
   }
 
-  Future<void> deleteTask(int id) async {
+  Future<void> deleteTask(int id, {bool refreshAfter = true}) async {
     final epoch = _sessionEpoch;
     await _taskService.deleteTask(id);
     if (epoch != _sessionEpoch) return;
+    final revision = ++_taskRevision;
     _toggleStates.remove(id)?.pending.clear();
     _tasks.removeWhere((t) => t.id == id);
     _temporarilyUnlockedTaskIds.remove(id);
     _rebuildTaskIndexes();
+    _syncEisenhowerMatrixLocally();
     notifyListeners();
     unawaited(syncHomeWidgetNow());
-    await _refreshAfterTaskWrite(epoch);
+    if (refreshAfter) {
+      unawaited(_refreshAfterTaskWrite(epoch, revision: revision));
+    }
   }
 
   Future<void> moveTaskQuadrant(int id, String quadrant) async {
     final epoch = _sessionEpoch;
     await _taskService.updateQuadrant(id, quadrant);
-    await _refreshAfterTaskWrite(epoch);
+    if (epoch != _sessionEpoch) return;
+    final revision = ++_taskRevision;
+    final idx = _tasks.indexWhere((t) => t.id == id);
+    if (idx != -1) {
+      _tasks[idx] = _tasks[idx].copyWith(eisenhowerQuadrant: quadrant);
+      _rebuildTaskIndexes();
+      _syncEisenhowerMatrixLocally();
+      notifyListeners();
+    }
+    unawaited(_refreshAfterTaskWrite(epoch, revision: revision));
   }
 
   Future<TaskModel?> duplicateTask(TaskModel task) async {
@@ -728,11 +949,14 @@ class TaskProvider extends ChangeNotifier {
     final epoch = _sessionEpoch;
     await _shareService.leaveSharedTask(taskId);
     if (epoch != _sessionEpoch) return;
+    final revision = ++_taskRevision;
     _toggleStates.remove(taskId)?.pending.clear();
     _tasks.removeWhere((t) => t.id == taskId);
     _rebuildTaskIndexes();
+    _syncEisenhowerMatrixLocally();
     notifyListeners();
-    await _refreshAfterTaskWrite(epoch);
+    unawaited(syncHomeWidgetNow());
+    unawaited(_refreshAfterTaskWrite(epoch, revision: revision));
   }
 
   // Habit check-in (O(1) tra cứu HashSet theo ngày)
@@ -1040,6 +1264,8 @@ class TaskProvider extends ChangeNotifier {
     _prefMutationSeq++;
     _aiPermMutationSeq++;
     _inFlightFetchAll = null;
+    _inFlightTaskSync = null;
+    _inFlightTodayProductivity = null;
     stopBackgroundSync();
     _isLoading = false;
     _isRefreshing = false;

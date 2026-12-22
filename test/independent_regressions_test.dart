@@ -65,6 +65,11 @@ class MemoryHttp implements HttpClientAdapter {
   int counts = 0;
   int invitations = 0;
   int puts = 0;
+  int productivityCalls = 0;
+  int taskGetCalls = 0;
+  int taskCreateCalls = 0;
+  int taskDeleteCalls = 0;
+  int nextTaskId = 100;
   bool holdReads = false;
   bool sawAuthorization = false;
   String status = 'TODO';
@@ -73,6 +78,8 @@ class MemoryHttp implements HttpClientAdapter {
   Map<String, dynamic>? parseTaskReply;
   List<Map<String, dynamic>>? overrideTasks;
   Map<String, dynamic>? lastPutPayload;
+  Gate? productivityGate;
+  Gate? tasksGetGate;
   final reads = List.generate(12, (_) => Gate());
   final writes = List.generate(3, (_) => Gate());
   final change = Gate();
@@ -136,6 +143,12 @@ class MemoryHttp implements HttpClientAdapter {
       return reply([]);
     }
     if (key == 'GET /tasks') {
+      taskGetCalls++;
+      if (tasksGetGate != null) {
+        final gate = tasksGetGate!;
+        tasksGetGate = null;
+        await gate.block();
+      }
       return reply(
         overrideTasks ??
             [
@@ -143,11 +156,58 @@ class MemoryHttp implements HttpClientAdapter {
             ],
       );
     }
-    if (key == 'PUT /tasks/1') {
-      final payload = o.data as Map<String, dynamic>;
+    if (key == 'POST /tasks') {
+      taskCreateCalls++;
+      final payload = Map<String, dynamic>.from(o.data as Map);
+      final id = nextTaskId++;
+      final created = <String, dynamic>{
+        ...payload,
+        'id': id,
+        'workspaceId': payload['workspaceId'] ?? 1,
+        'status': payload['status'] ?? 'TODO',
+      };
+      if (overrideTasks != null) {
+        overrideTasks = [...overrideTasks!, created];
+      }
+      return reply(created);
+    }
+    if (o.method == 'DELETE' && o.path.startsWith('/tasks/')) {
+      taskDeleteCalls++;
+      final id = int.tryParse(o.path.split('/').last);
+      if (id != null && overrideTasks != null) {
+        overrideTasks =
+            overrideTasks!.where((t) => t['id'] != id).toList();
+      }
+      return reply({}, 204);
+    }
+    if (key == 'GET /productivity/daily') {
+      productivityCalls++;
+      if (productivityGate != null) {
+        await productivityGate!.block();
+      }
+      return reply({
+        'reportDate': '2026-12-23',
+        'totalCompletedTasks': 0,
+        'totalTasks': 1,
+        'totalFocusMinutes': 0,
+        'totalFocusSessions': 0,
+        'onTimeRate': 0,
+        'overdueTaskCount': 0,
+        'productivityScore': 80,
+        'currentStreakDays': 0,
+      });
+    }
+    if (key == 'PUT /tasks/1' || (o.method == 'PUT' && o.path.startsWith('/tasks/'))) {
+      final payload = Map<String, dynamic>.from(o.data as Map);
       lastPutPayload = payload;
       if (overrideTasks != null) {
-        return reply(payload);
+        final id = int.tryParse(o.path.split('/').last);
+        final updated = <String, dynamic>{...payload, if (id != null) 'id': id};
+        overrideTasks = [
+          for (final t in overrideTasks!)
+            t['id'] == id ? updated : t,
+        ];
+        return reply(updated);
       }
       final writeIdx = puts++;
       await writes[writeIdx].block();
@@ -241,7 +301,13 @@ void main() {
 
   tearDown(() async {
     n.clearOnLogout();
-    for (final g in [...h.reads, ...h.writes, h.change]) {
+    for (final g in [
+      ...h.reads,
+      ...h.writes,
+      h.change,
+      if (h.productivityGate != null) h.productivityGate!,
+      if (h.tasksGetGate != null) h.tasksGetGate!,
+    ]) {
       g.open();
     }
     await drain();
@@ -873,6 +939,81 @@ void main() {
 
       expect(find.byKey(const Key('task_form_location_field')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'createTask, updateTask, deleteTask and fetchAllData return immediately without blocking on slow /productivity/daily or background sync',
+    () async {
+      h.overrideTasks = [
+        {
+          'id': 1,
+          'workspaceId': 1,
+          'title': 'Existing task',
+          'status': 'TODO',
+          'eisenhowerQuadrant': 'SCHEDULE',
+        },
+      ];
+      final slowProductivity = Gate();
+      h.productivityGate = slowProductivity;
+
+      // Initial load must complete immediately even though /productivity/daily is stuck.
+      await t.fetchAllData(silent: false).timeout(const Duration(seconds: 2));
+      expect(t.tasks.map((e) => e.title).toList(), ['Existing task']);
+      expect(slowProductivity.release.isCompleted, false);
+
+      // Even if the follow-up background GET /tasks is slow, createTask must return
+      // immediately after POST /tasks with the created task already visible in state.
+      final slowFollowUpSync = Gate();
+      h.tasksGetGate = slowFollowUpSync;
+      final created = await t
+          .createTask(
+            const TaskModel(
+              workspaceId: 1,
+              title: 'AI created task',
+              eisenhowerQuadrant: 'DO_FIRST',
+            ),
+          )
+          .timeout(const Duration(seconds: 2));
+
+      expect(created, isNotNull);
+      expect(created!.id, isNotNull);
+      expect(
+        t.tasks.any((task) => task.id == created.id && task.title == 'AI created task'),
+        true,
+      );
+      expect(
+        t.eisenhowerMatrix['DO_FIRST']!.any((task) => task.id == created.id),
+        true,
+      );
+      // Task write must NEVER trigger another /productivity/daily Gemini call.
+      final prodCallsAfterCreate = h.productivityCalls;
+
+      // Update must also return immediately without waiting for slowFollowUpSync.
+      final updated = await t
+          .updateTask(
+            created.id!,
+            created.copyWith(title: 'AI renamed task'),
+          )
+          .timeout(const Duration(seconds: 2));
+      expect(updated?.title, 'AI renamed task');
+      expect(
+        t.tasks.any((task) => task.id == created.id && task.title == 'AI renamed task'),
+        true,
+      );
+
+      // Delete must also return immediately and remove the task from both tasks & matrix.
+      await t.deleteTask(created.id!).timeout(const Duration(seconds: 2));
+      expect(t.tasks.any((task) => task.id == created.id), false);
+      expect(
+        t.eisenhowerMatrix['DO_FIRST']!.any((task) => task.id == created.id),
+        false,
+      );
+      expect(h.productivityCalls, prodCallsAfterCreate);
+
+      slowFollowUpSync.open();
+      slowProductivity.open();
+      await drain();
     },
   );
 }

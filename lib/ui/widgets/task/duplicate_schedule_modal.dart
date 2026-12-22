@@ -225,7 +225,7 @@ class _DuplicateScheduleDialogState extends State<_DuplicateScheduleDialog> {
         }
       }
 
-      await tp.fetchAllData(silent: true);
+      await tp.refreshTasksOnly();
       if (!mounted) return;
       final dayLabelsMap = context.isEn
           ? const {
@@ -292,7 +292,7 @@ class _DuplicateScheduleDialogState extends State<_DuplicateScheduleDialog> {
         createdCount++;
       }
 
-      await tp.fetchAllData(silent: true);
+      await tp.refreshTasksOnly();
       if (!mounted) return;
       showValidationSnackBar(
         context,
@@ -339,7 +339,7 @@ class _DuplicateScheduleDialogState extends State<_DuplicateScheduleDialog> {
         createdCount++;
       }
 
-      await tp.fetchAllData(silent: true);
+      await tp.refreshTasksOnly();
       if (!mounted) return;
       showValidationSnackBar(
         context,
